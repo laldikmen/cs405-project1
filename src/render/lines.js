@@ -1,8 +1,7 @@
 /**
  * Draws lines: the debug axes now, later the frustum and the curves.
- * Vertices are [x, y, z, r, g, b], same as axes() in geometry.js.
- * 'line-list' draws pairs, 'line-strip' draws one connected line.
- * Like mesh.js, every draw gets its own buffers.
+ * Vertices are [x, y, z, r, g, b], same as axes() in geometry.js, and every two
+ * vertices make one line. Like mesh.js, every draw gets its own buffers.
  */
 import linesWGSL from './shaders/lines.wgsl?raw';
 import { createShader, fragmentConstants } from './shader.js';
@@ -14,15 +13,10 @@ export class LineRenderer {
     this.gpu = gpu;
     this.renderer = renderer;
 
-    // both pipelines share one layout, so the same bind group works for both
-    this.bindGroupLayout = device.createBindGroupLayout({
-      entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} }],
-    });
-    const layout = device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] });
     const module = createShader(device, linesWGSL, 'lines');
-    const make = (topology) => device.createRenderPipeline({
-      label: `lines (${topology})`,
-      layout,
+    this.pipeline = device.createRenderPipeline({
+      label: 'lines',
+      layout: 'auto',
       vertex: {
         module, entryPoint: 'vs',
         buffers: [{
@@ -38,10 +32,9 @@ export class LineRenderer {
         targets: [{ format: gpu.viewFormat }],
         constants: fragmentConstants(gpu),
       },
-      primitive: { topology },
+      primitive: { topology: 'line-list' },
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
     });
-    this.pipelines = { 'line-list': make('line-list'), 'line-strip': make('line-strip') };
 
     this.slots = [];
     this.slot = 0;
@@ -51,7 +44,7 @@ export class LineRenderer {
   begin() { this.slot = 0; }
 
   /** Draws some lines with the given P · V · M. */
-  draw(pass, mvp, vertices, topology = 'line-list') {
+  draw(pass, mvp, vertices) {
     const { device } = this.gpu;
     if (this.slot === this.slots.length) {
       const uniforms = device.createBuffer({
@@ -60,7 +53,7 @@ export class LineRenderer {
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       });
       const bindGroup = device.createBindGroup({
-        layout: this.bindGroupLayout,
+        layout: this.pipeline.getBindGroupLayout(0),
         entries: [{ binding: 0, resource: { buffer: uniforms } }],
       });
       this.slots.push({ uniforms, bindGroup, vertices: null });
@@ -78,7 +71,7 @@ export class LineRenderer {
     device.queue.writeBuffer(s.vertices, 0, vertices);
 
     const count = vertices.length / 6;
-    pass.setPipeline(this.pipelines[topology]);
+    pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, s.bindGroup);
     pass.setVertexBuffer(0, s.vertices);
     pass.draw(count);

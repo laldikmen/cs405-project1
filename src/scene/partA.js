@@ -44,8 +44,8 @@ const BENCH = [
   [part([0.105, 0.03, 0], [0.015, 0.06, 0.06]), COL.wood],
 ];
 
-// the post and the bench don't move, we place them once with T · R · S
-const POST_M = mat4.mulAll(mat4.translate(-0.15, -0.80, 0.35), mat4.rotateY(0.3), mat4.scale(1, 1, 1));
+// the post and the bench don't move, we place them once (the post keeps its size, so no S)
+const POST_M = mat4.mulAll(mat4.translate(-0.15, -0.80, 0.35), mat4.rotateY(0.3));
 const BENCH_M = mat4.mulAll(mat4.translate(-0.80, -0.72, 0.40), mat4.rotateY(0.35), mat4.scale(1.2, 1.2, 1.2));
 
 const AXES = axes(0.15);
