@@ -1,0 +1,302 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[margin=1.6cm,top=1.4cm,bottom=1.6cm]{geometry}
+\usepackage{amsmath,graphicx,booktabs,enumitem,microtype,xcolor}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titleformat{\subsection}[runin]{\normalsize\bfseries}{}{0em}{}[.]
+\titlespacing*{\subsection}{0pt}{4pt}{0.6em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}
+\setlength{\abovedisplayshortskip}{2pt}\setlength{\belowdisplayshortskip}{2pt}
+\setlength{\textfloatsep}{6pt}\setlength{\floatsep}{5pt}\setlength{\intextsep}{5pt}
+
+% one screenshot with its letter under it; a row of them has the same height
+\newcommand{\shot}[3]{\begin{tabular}[b]{@{}c@{}}\includegraphics[height=#1]{figures/#2.jpg}\\[-2pt]{\scriptsize(#3)}\end{tabular}}
+\newcommand{\M}[1]{\begin{bmatrix}#1\end{bmatrix}}
+
+\begin{document}
+
+{\centering
+{\Large\bfseries CS405 Project 1 --- \emph{Moda İskelesi} in 3D}\\[2pt]
+İnci Lal Dikmen \quad·\quad 32678 \quad·\quad CS405 Introduction to Computer Graphics, Fall 2026 \par}
+
+\section{The painting and why I chose it}
+\textbf{Hoca Ali Rıza, \emph{Moda İskelesi}} (Sakıp Sabancı Museum) \cite{painting}. I really like Moda as a
+district, and I liked the painting visually: the big plane trees, the pier and its pier house,
+and the Istanbul shore behind the water. It also suited the project. The far shore gives a clear
+horizon for the painter's-view bonus, and the big leaning tree trunk is a nice curve to trace in
+Part~D. Everything is WebGPU + WGSL with my own math (no libraries), in one Vite application.
+\textbf{Conventions} (used everywhere): column-major \texttt{Float32Array(16)} matrices,
+column vectors ($M\mathbf p$), right-handed world, the painting is the quad $z=0$ (height 2,
+width $2\cdot1280/1048=2.44$), objects stand in front of it ($z>0$), WebGPU depth $z\in[0,1]$.
+
+\section{Part A --- Transformations}
+\texttt{mat4.js} implements identity, multiply, translate, rotate $x/y/z$, scale, transpose,
+\texttt{invertRigid} and \texttt{lookAt}/projections; the tests in \texttt{tests/} all pass. Three objects stand
+in front of the painting: a rowboat with a rower (the UI-controlled one), a mooring post and a bench.
+The boat's default pose puts it exactly on the small painted rowboat from the start camera.
+Because the boat stands at $z=0.5$, it looks $2.8/2.3=1.22\times$ bigger than something on the canvas,
+so positions measured on the painting are multiplied by $0.82$.
+
+With $s=0.5$, $\theta=-0.5$ about $y$ and $\mathbf t=(0.80,-0.34,0.50)$, the two orders give
+\[
+M_{TRS}=T R S=\M{sR & \mathbf t\\ 0 & 1}=\M{0.44&0&-0.24&\mathbf{0.80}\\0&0.50&0&\mathbf{-0.34}\\0.24&0&0.44&\mathbf{0.50}\\0&0&0&1},\quad
+M_{SRT}=S R T=\M{sR & sR\mathbf t\\ 0 & 1}=\M{0.44&0&-0.24&\mathbf{0.23}\\0&0.50&0&\mathbf{-0.17}\\0.24&0&0.44&\mathbf{0.41}\\0&0&0&1}.
+\]
+The $3\times3$ part is the same, but in $SRT$ the translation is applied first, so it is then
+rotated and halved: $sR\mathbf t=0.5\,(0.88\cdot0.80-0.48\cdot0.50,\;-0.34,\;0.48\cdot0.80+0.88\cdot0.50)=(0.23,-0.17,0.41)$.
+The boat jumps from the painted boat towards the pier house (Fig.~\ref{fig:a}). I use $T R S$
+(scale, then rotate, then translate, read right to left) for every object. \textbf{Pivot:} the
+\emph{rotate about} menu also turns the boat about its bow: $R$ becomes $T(\mathbf c)\,R\,T(-\mathbf c)$ with
+$\mathbf c=s\,(0.155,0,0)$, the bow after scaling. At $\theta=1.20$ the last column is
+$\mathbf t+\mathbf c-R\mathbf c=(0.85,-0.34,0.57)$, and the bow stays at $(0.8775,-0.34,0.50)$ for every angle.
+
+\begin{figure}[h]\centering
+\shot{4.0cm}{partA-TRS}{a}\hfill\shot{4.0cm}{partA-SRT}{b}\hfill\shot{4.0cm}{partA-pivot}{c}
+\caption{Part A. (a) $T R S$: the boat sits on the painted rowboat. (b) $S R T$ with the same
+values: the boat moves up and left, towards the pier house. (c) Rotated $1.20$ about the bow (debug axes on): the bow stays
+on the painted boat and the stern swings around it. Full-size
+screenshots with both matrices on screen are in \texttt{screenshots/}.}\label{fig:a}
+\end{figure}
+
+\section{Part B --- Scene graph}
+\texttt{Node} holds \texttt{local}, \texttt{parent}, \texttt{children} and \texttt{world};
+\texttt{updateWorld(P)} sets $W=P\cdot L$ and recurses. Each node's shapes are drawn with
+$W\cdot\text{shape}$, so a shape's own scale never reaches the children.
+
+\begin{figure}[b]\centering
+\shot{3.2cm}{partB-axes}{a}\hfill\shot{3.2cm}{partB-orbit}{b}\hfill\shot{3.2cm}{partB-handarm}{c}\hfill\shot{3.2cm}{partB-matrix}{d}
+\caption{Part B. (a) Debug axes on every node. (b) Orbited, so the pier, the fisherman and the
+kite stand in 3D in front of the canvas. (c) The fisherman's arm at $-1.40$: the rod, line and fish follow,
+each with its own axes. (d) The panel's readout with the flag at $0.50$: \texttt{world(flag)} is the matrix worked out by hand
+in the text, and the world positions of the flag, the fish and the kite.}\label{fig:b}
+\end{figure}
+
+\begin{minipage}[t]{0.36\textwidth}\vspace{2pt}\scriptsize
+\begin{verbatim}
+shore
+|- pier
+|  |- lamp
+|  `- platform
+|    |- pier house
+|    |  `- roof
+|    |    `- flagpole
+|    |      `- flag     R_y (swings)
+|    `- fisherman
+|      `- arm   R_z(a1)
+|        `- rod   R_z(a2)
+|          `- line  R_z(a3)
+|            `- fish
+`- child
+  `- arm  R_z(tug)
+    `- string 1 -> ... -> string 6
+      `- kite
+        `- tail 1 -> tail 2 -> tail 3
+\end{verbatim}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.62\textwidth}\vspace{2pt}
+The graph has 25 nodes, up to 13 levels deep, and three animated chains.
+The \textbf{flag} swings on the pier-house roof. The \textbf{fisherman} casts: the arm swings
+$a_1=-0.7+0.75\sin 2t$, the rod follows, and the line uses $a_3=-(a_1+a_2)+0.3\sin(\cdot)$, so it
+always hangs down with the fish. A \textbf{child} on the cliff flies a kite: a wave
+$0.035\sin(1.6t-0.7k)$ runs up the six string pieces, and the kite and its tail follow.
+Every arm also has a slider.
+
+\textbf{Leaf matrix by hand} (flag, angle $0.50$). All of its ancestors are pure translations, so they add up:
+\[
+\begin{aligned}
+W_\text{flag}&=T(-0.409,-0.437,0.30)\,T(0.307,0,0)\,T(0.532,0,0)\\
+&\quad\cdot T(0.025,0,0)\,T(0,0.102,0)\,T(0.07,0.02,0)\,T(0,0.12,0)\,R_y(0.5)\\
+&=T(0.525,-0.195,0.300)\,R_y(0.5)\\
+&=\M{0.88&0&0.48&0.525\\0&1&0&-0.195\\-0.48&0&0.88&0.300\\0&0&0&1},
+\end{aligned}
+\]
+with $\cos0.5=0.878$ and $\sin0.5=0.479$. This is exactly what the panel prints (Fig.~\ref{fig:b}).
+The translations were measured on the painting and scaled by $2.5/2.8=0.89$, because the pier is at $z=0.3$.
+\end{minipage}
+
+
+\section{Part C --- Camera and projection}
+\textbf{lookAt.} The camera looks along $-w$, so $w=\frac{\text{eye}-\text{target}}{\lVert\cdot\rVert}$,
+$u=\frac{\text{up}\times w}{\lVert\cdot\rVert}$, $v=w\times u$. Then $V$ has rows $u,v,w$ and the translation
+$(-u\cdot\text{eye},\,-v\cdot\text{eye},\,-w\cdot\text{eye})$. If up $\parallel w$, the first cross product is zero, so I
+try another up: $(0,0,1)$, or $(0,1,0)$ when $|w_z|\ge0.9$.
+\textbf{Perspective for WebGPU.} With $f=1/\tan(\text{fovY}/2)$, view distance $d=-z_v$:
+\[
+P=\M{f/a&0&0&0\\0&f&0&0\\0&0&\frac{F}{N-F}&\frac{NF}{N-F}\\0&0&-1&0},\qquad
+z_\text{ndc}=\frac{F(d-N)}{d(F-N)},\quad z_\text{ndc}(N)=0,\;z_\text{ndc}(F)=1,
+\]
+not OpenGL's $[-1,1]$. \textbf{Orthographic} uses $z'=\frac{z}{N-F}+\frac{N}{N-F}$, which also maps $-N\mapsto0$ and $-F\mapsto1$.
+\textbf{Near and far.} I use $N=0.5$, $F=10$. The nearest object (the child, $z=0.7$) is $2.1$ from the
+start eye, and the painting is $2.8$. Zooming stays at radius $\ge1.5$, so nothing comes closer than $N$.
+Since $z_\text{ndc}$ goes like $1-N/d$, almost all depth values sit just in front of the near plane
+(Oct~22 slide: ``push near out as far as you can'' \cite{l22}). With $0.1/100$, our objects
+($d=2.1$--$2.8$) get only $0.012$ of the $[0,1]$ range; with $0.5/10$ they get $0.063$, which means $5.3\times$ more
+\texttt{depth24plus} steps. Near $1.9$ cuts the boat, bench and child away (Fig.~\ref{fig:c}).
+\textbf{Frustum.} The 8 corners at $d=N,F$ in view space go to world with
+$V^{-1}=\text{invertRigid}(V)=\M{R^T&-R^T\mathbf t\\0&1}$. I draw 12 lines plus the camera's $u,v,w$ axes,
+seen from a fixed oblique inspection camera. Drag orbits and the wheel zooms. Shift-picking casts the
+camera ray onto the plane $z=0$.
+
+\begin{figure}[h]\centering
+\shot{3.9cm}{partC-persp}{a}\hfill\shot{3.9cm}{partC-ortho}{b}\hfill\shot{3.9cm}{partC-near}{c}\\[3pt]
+\shot{3.3cm}{partC-frustum}{d}\hfill\shot{3.3cm}{partC-frustum-ortho}{e}
+\caption{Part C, eye $(-1.04,0.50,2.55)$. (a) Perspective: the far edge of the painting looks smaller. (b) Orthographic from the
+same eye: the edges stay parallel. (c) Eye $(0,0,2.30)$ with near $=1.9$: the boat, the bench and the child are closer than the
+near plane, so they are clipped, while the painting stays. (d) The main camera's frustum seen from the inspection camera: the
+yellow near rectangle, the pyramid out to the far plane and the camera's $u,v,w$ axes at the eye. (e) The same with the
+orthographic projection: the frustum becomes a box.}\label{fig:c}
+\end{figure}
+
+\section{Part D --- Curves}
+I traced the left edge of the big trunk with 3 cubic Bézier segments (10 control points,
+\texttt{curve.json}, Appendix~B).
+\textbf{Bernstein form.} $B(t)=\sum_{i=0}^{3}\binom3i t^i(1-t)^{3-i}P_i
+=(1-t)^3P_0+3t(1-t)^2P_1+3t^2(1-t)P_2+t^3P_3$.
+\textbf{Endpoints.} At $t=0$ every term with a factor $t$ vanishes and $(1-0)^3=1$, so $B(0)=P_0$. At $t=1$ every
+term with $(1-t)$ vanishes, so $B(1)=P_3$. Differentiating gives $B'(0)=3(P_1-P_0)$ and $B'(1)=3(P_3-P_2)$.
+\textbf{C$^1$ condition.} Segments $k$ and $k{+}1$ share the joint $K=P_3^{(k)}=P_0^{(k+1)}$ (C$^0$).
+Equal tangents need $3(K-P_2^{(k)})=3(P_1^{(k+1)}-K)$, so $P_1^{(k+1)}=2K-P_2^{(k)}$
+(\texttt{c1NextControl}). After each drag I enforce it again: moving one handle mirrors the other through the joint.
+\textbf{de Casteljau.} Three levels of \texttt{lerp} at $t$ (3 blue, 2 green, 1 orange point = $B(t)$).
+\textbf{Second family: Catmull--Rom} through the joints,
+$C(t)=\tfrac12[2P_1+(P_2-P_0)t+(2P_0-5P_1+4P_2-P_3)t^2+(3P_1-P_0-3P_2+P_3)t^3]$.
+It interpolates the joints but has no handles. \textbf{Interaction and animation:} Shift-drag moves a point,
+and Shift-click adds a segment with its C$^1$ handle. A black cat climbs the trunk, turned by
+$\operatorname{atan2}(B'_y,B'_x)$. WebGPU lines are 1\,px wide, so curves are drawn as triangle ribbons.
+
+\begin{figure}[h]\centering
+\shot{4.4cm}{partD-bezier}{a}\hfill\shot{4.4cm}{partD-catmull}{b}\hfill\shot{4.4cm}{partD-c1}{c}\hfill\shot{4.4cm}{bonus4-fit}{d}
+\caption{Part D. (a) de Casteljau at $t=0.885$ (cat off): 3 blue, 2 green and 1 orange point, the last one on the curve.
+(b) Catmull--Rom passes through the red joints and has no handles. (c) After Shift-dragging one handle, the other mirrors it
+through the joint, so both handles and the joint stay on one line and the curve stays smooth. (d) Bonus 4: one cubic fitted
+to a hand-drawn stroke along the trunk (white), with its 4 control points.}\label{fig:d}
+\end{figure}
+
+\section{Part E --- Integration}
+One page with all parts as panel folders: Camera (projection, near/far), View (main / inspection /
+painter, \emph{reset} for the camera and every part), Debug (axes), plus the Part D drawing toggles. The top readout shows
+frame time, CPU time, draws and vertices per frame (every renderer calls \texttt{countDraw}). The code is
+split into \texttt{src/math}, \texttt{src/scene}, \texttt{src/render} and \texttt{src/ui}. 58 unit tests pass; the
+B-spline test is skipped on purpose, since Catmull--Rom is our second curve. The README lists every control.
+
+\section{Bonuses (1, 3, 4)}
+\textbf{1 · Painter's view.} I assume the painter looked level, so the horizon (far shore, 649\,px) is at
+eye height: $y_H=1-2\cdot649/1048=-0.239$. One guess sets the scale: the pier house is $H=9$\,m tall and $D=200$\,m
+away. It spans $h=0.204$ on the canvas (roof 709\,px to water 816\,px), so similar triangles give the eye
+distance $f=hD/H=4.54$. One painting unit is $D/f=44.1$\,m at the pier, the eye is $(y_H-y_\text{water})\cdot44.1=14.0$\,m
+above the water, and $\text{fovY}=2\arctan\frac{1-y_H}{f}=30.5^\circ$. The eye is $(0,y_H,f)$.
+Stand-ins (pier, house, water grid) are built in metres around the eye and shrunk with
+$T(\text{eye})\,S(k)$, $k=(f-0.5)/D$. Every point slides along its own ray, so from the eye they sit exactly on the
+painted pier, and the illusion breaks when I orbit (Fig.~\ref{fig:x}). The Camera box keeps showing the
+\emph{main} camera there on purpose (Part~C asks for it); the painter camera's values are in its own readout.
+
+\textbf{3 · Quaternion camera} (Lab~3 starter filled in \cite{lab3}). The orbit keeps
+$q\leftarrow q_\text{yaw}\,q\,q_\text{pitch}$ (yaw about world $y$ first, pitch about the camera's own $x$ last), and
+$\text{eye}=\text{target}+q\,(0,0,r)\,q^{*}$, with up rotated too. There is no elevation clamp and no flip: it goes over the
+top ($120.5^\circ$ about $-x$). \emph{fly} buttons slerp in $1.5$\,s with smoothstep $s=3t^2-2t^3$. I flip $q_1$
+when $q_0\cdot q_1<0$ (shortest arc), use nlerp when $q_0\cdot q_1>0.9995$, and mix target, radius and fov linearly.
+
+\textbf{4 · Least-squares Bézier fit.} $P_0,P_3$ are the stroke ends. I minimise $E=\sum_j\lVert d_j-B(t_j)\rVert^2$
+over $P_1,P_2$. $\partial E/\partial P_1=\partial E/\partial P_2=0$ gives the $2\times2$ normal equations
+$\left[\begin{smallmatrix}\sum b_1^2&\sum b_1b_2\\\sum b_1b_2&\sum b_2^2\end{smallmatrix}\right]
+\left[\begin{smallmatrix}P_1\\P_2\end{smallmatrix}\right]=
+\left[\begin{smallmatrix}\sum b_1 r_j\\\sum b_2 r_j\end{smallmatrix}\right]$,
+$r_j=d_j-b_0P_0-b_3P_3$, $b_i=b_i(t_j)$, which I solve by Cramer. I start from chord-length $t_j$, then 20 times give every point the
+$t$ of its closest curve point and fit again. Trunk stroke (104 points): RMS $2.37$\,px, max $5.23$\,px.
+Curved stroke (91 points): RMS $1.67\to1.01$\,px. \textbf{Limitation:} one cubic can only bend smoothly, so a stroke
+with a sharp turn keeps an error of about $5.5$\,px. The fix would be several segments joined with C$^1$, like Part~D.
+
+\begin{figure}[h]\centering
+\shot{3.7cm}{bonus1-painter}{a}\hfill\shot{3.7cm}{bonus1-orbit}{b}\hfill\shot{3.7cm}{bonus3-flight}{c}\\[3pt]
+\shot{3.0cm}{bonus3-over}{d}\hfill\shot{3.0cm}{bonus4-bend}{e}
+\caption{Bonuses. (a) Bonus 1, View $\to$ painter: the cyan stand-ins sit on the painted pier and pier house, and the pink horizon
+lies on the far shore. (b) The same stand-ins after orbiting: they no longer line up, because they only match from the painter's eye.
+(c) Bonus 3 halfway through \emph{fly: side} (``flying… 60\%'', $q=(-0.071,-0.347,-0.044,0.934)$). (d) The quaternion orbit past
+the top: $120.5^\circ$ about $-x$, eye $(0,2.41,-1.42)$, with no flip. (e) Bonus 4 on a curved stroke: RMS $1.67$\,px with
+chord-length $t$ only, $1.01$\,px after 20 re-fits.}\label{fig:x}
+\end{figure}
+
+\section{What went wrong and how I found it}
+\begin{itemize}
+\item \textbf{Near/far $0.1/100$ were bad.} With far $=100$, the frustum was a pyramid too big to draw usefully, and depth
+precision suffered (Sec.~4). I noticed it while drawing the frustum and checked it against the Oct~22 depth-precision
+slide. I changed to $0.5/10$, which keeps everything inside with room to orbit and zoom.
+\item \textbf{The cat hid the de Casteljau construction.} It sits exactly at $C(t)$, where the construction ends, and at
+$1.5\times$ size it covered the small level points: only one blue point was visible. I found this by checking the screenshot
+against the handout (``a visualisation of the de Casteljau construction''), and added a \emph{cat} toggle (2 lines).
+\item \textbf{lookAt fallback.} The first fallback up $(0,0,1)$ is itself parallel when looking along $z$. A unit test
+caught it, and I now pick $(0,1,0)$ in that case.
+
+
+
+\item \textbf{The fit did not improve.} Re-fitting did not converge, because the closest-$t$ search used steps of $0.01$.
+Three finer search rounds and 20 passes took a tight bend from 15\,px to $0.05$\,px.
+\item \textbf{Thin curves.} 1-pixel lines were hard to see, so I switched to triangle ribbons. Overlapping ribbons at the same
+depth were hidden by \texttt{depthCompare:'less'}, so each layer now gets a tiny $z$ offset.
+\end{itemize}
+
+\section{Measured frame times}
+MacBook Air (M2, 2022), \textbf{Apple M2 integrated GPU}, 8\,GB, Chrome. These are the panel's values:
+\emph{frame} is the time between frames, \emph{cpu} is our JavaScript per frame. GPU time is not measured, since that would need the
+\texttt{timestamp-query} feature. The frame time stays at the 60\,Hz vsync in every view, so the frame always fits.
+\begin{center}\small
+\begin{tabular}{lrrrr}\toprule
+View & draws & vertices & frame (ms) & cpu (ms)\\\midrule
+Start view, all parts & 76 & 3\,834 & 16.64--16.70 & 1.05--1.41\\
+Debug axes on & 104 & 4\,002 & 16.67--16.69 & 1.32--1.55\\
+Inspection view with frustum & 105 & 4\,032 & 16.67--16.68 & 1.57--1.62\\
+Part D, de Casteljau / Catmull--Rom & 94 / 79 & 3\,642 / 3\,138 & 16.69--16.71 & 1.15--1.31\\
+Painter's view with stand-ins & 33 & 2\,334 & 16.68--16.72 & 1.08--1.11\\\bottomrule
+\end{tabular}
+\end{center}
+
+\appendix
+\section{AI use}
+\small
+\begin{itemize}
+\item \textbf{Planning:} Claude\cite{claude} made me a detailed to-do list from the handout so I could organise my path. I also asked which bonuses would be the easiest and most suitable to implement for my painting. From the ranked list, I picked the three most suitable ones (1, 3, 4).
+\item \textbf{Code completion:} I use Visual Studio Code, and there I used the autocomplete of GitHub Copilot \cite{copilot}, the main AI coding assistant for Visual Studio Code, to complete lines as I typed.
+\item \textbf{Comments:} once the code was working, I asked Claude to make the comments clearer and more casual, so that
+``Clean math/ scene/ render/ ui/ split; comments where the maths isn't obvious'' is met.
+
+\item \textbf{Thicker curves:} I asked Claude how to make the curves thicker, since WebGPU draws lines only 1 pixel wide. The answer was to draw them as triangle ribbons.
+
+\item \textbf{Report:} Claude helped me write and improve this report from my notes, the code in my project folder and the screenshots.
+\end{itemize}
+
+\section{Exported curve (\texttt{curve.json}, painting coordinates $u,v\in[0,1]$)}
+\vspace{-4pt}\begin{verbatim}
+{"painting": "moda", "kind": "bezier-c1", "segments": [
+  [[0.3688,0.8063], [0.3774,0.7797], [0.3842,0.7521], [0.3961,0.7252]],
+  [[0.3961,0.7252], [0.408,0.6983],  [0.4158,0.6672], [0.4219,0.6298]],
+  [[0.4219,0.6298], [0.428,0.5924],  [0.4616,0.5216], [0.4844,0.4771]] ]}
+\end{verbatim}
+
+\renewcommand{\refname}{\normalsize References}
+\begingroup\footnotesize
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{handout} CS405 Project 1 handout, \emph{Transformations, Projection \& Curves from Paintings}, and the starter repository, Sabancı University, Fall 2026.
+\bibitem{l08} CS405 Week 2 Thu (Oct 8), \emph{Transformations, Scene Graphs \& Kinematics}, slides and Week 3 demos \texttt{w3.js}, \texttt{w3b.js}.
+\bibitem{lab2} CS405 Week 3 Lab 2 (Oct 14), \emph{Matrices, inverses \& a reaching arm}.
+\bibitem{l19} CS405 Week 4 Mon (Oct 19), \emph{Rotations in 3D \& Scene Graphs}, demos \texttt{w4lib.js}, \texttt{w4a.js}, \texttt{w4c.js}.
+\bibitem{lab3} CS405 Week 4 Lab 3 (Oct 21), \emph{Quaternions \& hierarchies}, and the Lab 3 starter (\texttt{mat4.js}, \texttt{quat.js}, \texttt{main.js}).
+\bibitem{l22} CS405 Week 4 Thu (Oct 22), \emph{Viewing, Projection \& the Pipeline}, demos \texttt{w4b.js}, \texttt{w4d.js} (pinhole camera, Alberti's construction).
+\bibitem{l26} CS405 Week 5 Mon (Oct 26), \emph{Rasterization}, demos \texttt{w5.js}.
+\bibitem{lab1} CS405 Lab 1 solution (\texttt{main.js}).
+\bibitem{explorer} CS405 Project 1 Explorer (\texttt{p1.js}), used for the curve code, since the curves lecture and Lab 4 were not out yet.
+\bibitem{painting} Hoca Ali Rıza, \emph{Moda İskelesi}, oil on canvas, Sakıp Sabancı Museum collection.
+\bibitem{claude} Anthropic, \emph{Claude}, \url{https://claude.ai}, used Oct--Nov 2026 (see Appendix A).
+\bibitem{copilot} GitHub, \emph{GitHub Copilot} (Visual Studio Code extension), \url{https://github.com/features/copilot}, used Oct--Nov 2026.
+\end{thebibliography}\endgroup
+\end{document}
