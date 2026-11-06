@@ -4,7 +4,7 @@ CS405 Introduction to Computer Graphics · Fall 2026 · İnci Lal Dikmen
 
 Painting: **Hoca Ali Rıza — *Moda İskelesi*** (Sakıp Sabancı Museum collection).
 The painting hangs in the scene as a textured quad, and in front of it we placed a rowboat,
-a mooring post, a bench and the pier, moved a camera around them and traced the big tree
+a mooring post, a bench, the pier with a fisherman on it, a child flying a kite, moved a camera around them and traced the big tree
 trunk with curves. Everything is WebGPU + WGSL, with our own maths (no libraries).
 
 ## Run it
@@ -48,6 +48,8 @@ Dragging always moves the main camera, also while you look from the inspection c
 | | two matrices | both matrices on screen, the one in use is yellow |
 | Part B · Scene graph | animate flag | the flag on the pier-house roof swings |
 | | flag angle | set the flag by hand (turn animate off first) |
+| | fisherman casts | the fisherman at the end of the pier casts his rod: arm → rod → line → fish all follow |
+| | kite flies | a child on the cliff flies a kite: a wave runs up the 6-piece string, the kite bobs, its tail flutters |
 | | readout | the tree, and the world matrix of the flag |
 | Part D · Curves | curve | piecewise Bézier (C¹) or Catmull–Rom through the joints |
 | | de Casteljau | draw every level of the construction at t |
@@ -71,7 +73,7 @@ src/
             quat.js                            quaternions, filled in from the Lab 3 starter (bonus 3)
   scene/    camera.js                          orbit, zoom, inspection camera, frustum, mouse picking, flyTo
             partA.js                           rowboat, post, bench, T·R·S vs S·R·T
-            partB.js, node.js                  the pier as a scene graph, swinging flag
+            partB.js, node.js                  the pier as a scene graph: swinging flag, fisherman, kite
             partD.js, curveExport.js           trunk curve, de Casteljau, C¹, Catmull–Rom, cat, JSON
             painterView.js                     bonus: camera matched to the painting, 3D stand-ins
             curveFit.js                        bonus: least-squares Bézier fit to a hand-drawn stroke

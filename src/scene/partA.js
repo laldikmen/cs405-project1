@@ -51,7 +51,7 @@ const BENCH_M = mat4.mulAll(mat4.translate(-0.80, -0.72, 0.40), mat4.rotateY(0.3
 const AXES = axes(0.15);
 
 // starting values: from the starting camera the boat sits right on the painted rowboat
-// (painted one is at (0.97, −0.42), and at z = 0.5 things look 0.82× as far from the centre).
+// (painted one is at (0.97, −0.42); at z = 0.5 things look 1.22× as far from the centre, so × 0.82).
 // Scale 0.5 is about twice the painted boat (0.2 matches it). In S·R·T it jumps to
 // about (0.23, −0.17, 0.41), next to the pier house and still in front of the painting.
 const DEFAULT = { tx: 0.80, ty: -0.34, tz: 0.5, angle: -0.5, s: 0.5, order: 'T·R·S' };
