@@ -87,6 +87,7 @@ src/
   main.js                                      wiring, mouse, render loop
 curve.json                                     the traced trunk (normalised painting coordinates)
 screenshots/                                   the screenshots used in the report
+demo.mp4                                       a 2-minute demo of everything above
 ```
 
 Conventions: column-major `mat4`, column vectors (`M · p`), WebGPU depth z ∈ [0, 1],
