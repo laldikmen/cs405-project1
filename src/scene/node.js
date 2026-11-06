@@ -39,7 +39,7 @@ export class SceneNode {
    * @param {Float32Array} [parentWorld]  world matrix of the parent (identity for the root)
    */
   updateWorld(parentWorld) {
-    // world(child) = world(parent) · local(child); the root has no parent, so it uses I
+    // our world = parent's world · our local (the root has no parent, so it uses identity)
     this.world = mat4.multiply(parentWorld ?? mat4.identity(), this.local);
     for (const c of this.children) c.updateWorld(this.world);
   }

@@ -32,34 +32,37 @@ export function multiply(a, b) {
   for (let c = 0; c < 4; c++)
     for (let r = 0; r < 4; r++) {
       let s = 0;
-      for (let k = 0; k < 4; k++) s += a[4*k + r] * b[4*c + k];   // row r of A · column c of B
+      for (let k = 0; k < 4; k++) s += a[4*k + r] * b[4*c + k];   // row r of A times column c of B
       o[4*c + r] = s;
     }
   return o;
 }
 
+/** Multiplies a whole list: mulAll(T, R, S) = T · R · S */
+export const mulAll = (...ms) => ms.reduce(multiply);
+
 /** Translation by (tx, ty, tz). */
 export function translate(tx, ty, tz) {
-  return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, tx,ty,tz,1]);   // last column = the translation
+  return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, tx,ty,tz,1]);   // the translation goes in the last column
 }
 
 /** Rotation by `rad` about the x axis. */
 export function rotateX(rad) {
   const c = Math.cos(rad), s = Math.sin(rad);
-  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);     // y turns towards z
+  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);     // x stays, y turns towards z
 }
 
 /** Rotation by `rad` about the y axis. */
 export function rotateY(rad) {
   const c = Math.cos(rad), s = Math.sin(rad);
-  // the pair is (z, x), not (x, z): z turns towards x, so −sin sits in column 0
+  // careful: the signs are flipped compared to x and z, because here z turns towards x
   return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
 }
 
 /** Rotation by `rad` about the z axis. */
 export function rotateZ(rad) {
   const c = Math.cos(rad), s = Math.sin(rad);
-  return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);     // the 2D rotation, padded
+  return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);     // same as the 2D rotation
 }
 
 /** Non-uniform scale by (sx, sy, sz). */
@@ -109,18 +112,17 @@ export function transformVec4(m, v) {
  * Must stay finite when `up` is parallel to the view direction — handle it.
  * eye, target, up: [x, y, z]
  *
- *   w = normalize(eye − target)   <- backwards (the camera looks down −z)
+ *   w = normalize(eye − target)   <- points back, away from the target
  *   u = normalize(up × w)         <- right
- *   v = w × u                     <- true up
+ *   v = w × u                     <- up
  *
- * V is the inverse of the camera's placement T(eye)·R: u, v, w go in as rows
- * (R^T) and the last column is −R^T·eye.
+ * The three axes go in as rows, and the last column moves the eye to the origin.
  */
 export function lookAt(eye, target, up) {
   const w = vec3.normalize(vec3.sub(eye, target));
   let u = vec3.cross(up, w);
-  // degenerate case: up is parallel to the view direction → up × w = 0.
-  // Substitute another hint; (0, 0, 1) is itself parallel when we look along z, so use (0, 1, 0) then.
+  // up and the view direction are parallel → the cross product is zero, so try another up
+  // ((0, 0, 1) is parallel too when we look along z, so then we use (0, 1, 0))
   if (vec3.length(u) < 1e-6) u = vec3.cross(Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0], w);
   u = vec3.normalize(u);
   const v = vec3.cross(w, u);
@@ -137,9 +139,8 @@ export function lookAt(eye, target, up) {
  * fovY: vertical field of view in radians; aspect = width / height;
  * near, far: positive distances along −z.
  *
- *   f = 1 / tan(fovY / 2)
- *   row 4 = (0, 0, −1, 0) copies −z into w: the hardware divide is the perspective.
- *   row 3 is chosen so that z = −near → 0 and z = −far → 1 after the divide.
+ * The last row puts −z into w, so the GPU's divide by w makes far things smaller.
+ * The third row squeezes depth so that near → 0 and far → 1.
  */
 export function perspective(fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2);
@@ -155,8 +156,7 @@ export function perspective(fovY, aspect, near, far) {
  * Orthographic projection for WebGPU (depth z ∈ [0, 1]) of the box
  * x ∈ [left, right], y ∈ [bottom, top], z ∈ [−near, −far] in view space.
  *
- *   a scale and a translate per axis; w stays 1, so the divide does nothing
- *   row 3 maps z ∈ [−n, −f] to [0, 1], not [−1, 1].
+ * Just a scale and a shift on each axis. w stays 1, so nothing gets smaller with distance.
  */
 export function orthographic(left, right, bottom, top, near, far) {
   const l = left, r = right, b = bottom, t = top, n = near, f = far;
