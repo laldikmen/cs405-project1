@@ -9,7 +9,7 @@ import './ui/style.css';
 import { initWebGPU, showFatal } from './render/gpu.js';
 import { Renderer } from './render/renderer.js';
 import { Painting } from './render/painting.js';
-import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines } from './scene/camera.js';
+import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines, pickPainting } from './scene/camera.js';
 import { createScene } from './scene/scene.js';
 import { createPanel } from './ui/panel.js';
 import { Stats } from './ui/stats.js';
@@ -52,7 +52,7 @@ async function main() {
   const projection = cf.select('projection', ['perspective', 'orthographic'], camera.projection, (v) => (camera.projection = v));
   const camReadout = cf.text('');
 
-  const scene = createScene({ gpu, renderer, painting, panel });
+  const scene = createScene({ gpu, renderer, painting, panel, paintingId: () => current.id });
 
   const vf = panel.folder('View');
   vf.select('view', ['main', 'inspection'], view, (v) => (view = v));
@@ -64,10 +64,21 @@ async function main() {
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');
 
   /* -------------- input --------------- */
+  // Part D: where the mouse points on the painting, seen through the camera we look through
+  const pick = (e) => pickPainting(view === 'inspection' ? inspection : camera, canvas.width / canvas.height, e.ndc);
+  let editing = false;   // true while Shift-dragging a curve point
   attachPointer(canvas, {
-    // Part C: dragging always moves the main camera, also while we watch it from the inspection view
-    // TODO (Part D): pick / drag control points on the painting.
-    drag(e) { orbit(camera, e.dx, e.dy); },
+    down(e) {
+      const hit = e.shift && pick(e);
+      editing = !!hit && scene.grab(hit);
+    },
+    // Part C: otherwise dragging moves the main camera, also while we watch it from the inspection view
+    drag(e) {
+      if (!editing) { orbit(camera, e.dx, e.dy); return; }
+      const hit = pick(e);
+      if (hit) scene.move(hit);
+    },
+    up() { editing = false; scene.release(); },
     wheel(e) { zoom(camera, e.delta); },
   });
 

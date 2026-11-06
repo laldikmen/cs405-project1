@@ -18,11 +18,17 @@
  * The painting quad spans x ∈ [−a, a], y ∈ [−1, 1] at z = 0 (a = image
  * width / height), so  u = (x + a) / (2a)  and  v = (1 − y) / 2.
  */
-import { todo } from '../math/todo.js';
-
-/** TODO (Part D): build the object above from your curve data. */
+/**
+ * Builds the object above. curve = { painting, kind, segments, points, aspect }, with
+ * points in world units on the painting (z = 0); we turn them into u, v.
+ */
 export function curveToJSON(curve) {
-  return todo('curveToJSON');
+  const a = curve.aspect;
+  const uv = ([x, y]) => [+((x + a) / (2 * a)).toFixed(4), +((1 - y) / 2).toFixed(4)];
+  const out = { painting: curve.painting, kind: curve.kind };
+  if (curve.kind === 'bezier-c1') out.segments = curve.segments.map((s) => s.map(uv));
+  else out.points = curve.points.map(uv);
+  return out;
 }
 
 /** Provided: save any object as a .json download in the browser. */

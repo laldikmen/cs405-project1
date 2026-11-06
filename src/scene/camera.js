@@ -10,6 +10,7 @@
  *
  * Added for Part C: orbiting and zooming the main camera, a fixed inspection
  * camera, and the main camera's frustum as lines to look at from it.
+ * Added for Part D: pickPainting(), to find where the mouse points on the painting.
  */
 import * as mat4 from '../math/mat4.js';
 import { NotImplemented } from '../math/todo.js';
@@ -92,6 +93,30 @@ export function frustumLines(cam, aspect) {
     line(n[i], f[i], FAR);
   }
   return new Float32Array(out);   // 24 vertices
+}
+
+/**
+ * Where the mouse points on the painting (the plane z = 0), as [x, y], or null.
+ * We shoot a ray from the camera through the mouse (ndc), move it into the world with
+ * invertRigid(view), and see where it reaches z = 0.
+ */
+export function pickPainting(cam, aspect, ndc) {
+  const toWorld = mat4.invertRigid(mat4.lookAt(cam.eye, cam.target, cam.up));
+  let o, d;   // the ray in view space: start point (w = 1) and direction (w = 0)
+  if (cam.projection === 'orthographic') {
+    const h = cam.orthoHeight / 2;
+    o = [ndc[0] * h * aspect, ndc[1] * h, 0, 1];   // parallel rays, each from its own spot
+    d = [0, 0, -1, 0];
+  } else {
+    const h = Math.tan(cam.fovY / 2);
+    o = [0, 0, 0, 1];                               // every ray starts at the eye
+    d = [ndc[0] * h * aspect, ndc[1] * h, -1, 0];
+  }
+  const O = mat4.transformVec4(toWorld, o), D = mat4.transformVec4(toWorld, d);
+  if (Math.abs(D[2]) < 1e-6) return null;           // looking along the painting
+  const s = -O[2] / D[2];
+  if (s < 0) return null;                           // the painting is behind us
+  return [O[0] + s * D[0], O[1] + s * D[1]];
 }
 
 /**

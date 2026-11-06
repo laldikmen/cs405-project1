@@ -1,4 +1,4 @@
-// Shader for coloured lines (axes, frustum, curves). Colours are already linear.
+// Shader for coloured lines (axes, frustum, curves). Colours come in as sRGB, like the boxes.
 
 struct Uniforms {
   mvp: mat4x4f,   // P · V · M
@@ -21,5 +21,5 @@ fn vs(@location(0) pos: vec3f, @location(1) colour: vec3f) -> VSOut {
 
 @fragment
 fn fs(i: VSOut) -> @location(0) vec4f {
-  return toOutput(vec4f(i.colour, 1.0));
+  return toOutput(vec4f(srgbToLinear(i.colour), 1.0));
 }
