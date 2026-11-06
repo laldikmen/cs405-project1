@@ -1,131 +1,76 @@
-# CS405 Project 1 — Transformations, Projection & Curves from Paintings
+# CS405 Project 1 — Moda İskelesi in 3D
 
-Starter code for Project 1 (Fall 2026). Read the handout `CS405_Project1_2026.docx`
-for the rules, deliverables and grading, and `Project1/index.html` for the live
-demos of each part.
+CS405 Introduction to Computer Graphics · Fall 2026 · İnci Lal Dikmen
 
-> **Replace this README** with your own before you submit (Part E): how to run
-> your application and what every control does.
+Painting: **Hoca Ali Rıza — *Moda İskelesi*** (Sakıp Sabancı Museum collection).
+The painting hangs in the scene as a textured quad, and in front of it we placed a rowboat,
+a mooring post, a bench and the pier, moved a camera around them and traced the big tree
+trunk with curves. Everything is WebGPU + WGSL, with our own maths (no libraries).
 
-## 1. Getting started
+## Run it
 
-Requirements: **Node.js 20.19 or newer** (`node -v`) and a browser with WebGPU —
-current Chrome or Edge, Safari 26+, or Firefox 141+ on Windows.
+Needs Node.js 20.19 or newer and a browser with WebGPU (we used Chrome on a MacBook Air M2).
 
 ```bash
 npm install
-npm run dev        # opens http://localhost:5173
-npm test           # unit tests for your maths (they fail until you implement it)
+npm run dev     # opens http://localhost:5173
+npm test        # unit tests for the maths
 ```
 
-You should see your painting and a panel on the right with a frame-time counter.
-The Camera box says **PLACEHOLDER view** until `lookAt`, `perspective` and
-`multiply` work; after that it switches to your camera on its own.
+All tests pass. The B-spline test is skipped on purpose: for the second curve type we did Catmull–Rom.
 
-## 2. Putting it on GitHub
+## Mouse
 
-The project is submitted as a GitHub repository. Keep it **private** until the
-deadline (sharing code is not allowed), and give the course staff access as
-announced on SUCourse.
+| | |
+|---|---|
+| drag | orbit the main camera around the painting |
+| mouse wheel | zoom in / out |
+| **Shift** + drag a curve point | move it (Part D) |
+| **Shift** + click on the painting | add a Bézier segment that ends there (Part D) |
 
-```bash
-git init
-git add .
-git commit -m "CS405 Project 1 starter"
-git branch -M main
-git remote add origin https://github.com/<you>/cs405-project1.git
-git push -u origin main
-```
+Dragging always moves the main camera, also while you look from the inspection camera.
 
-At the end: `git tag project1-final && git push origin project1-final`.
-The tag's timestamp is what gets graded.
+## Panel
 
-## 3. What is provided and what is yours
-
-| Path | Status | Part |
+| Folder | Control | What it does |
 |---|---|---|
-| `src/render/gpu.js` | provided — device, canvas, sRGB output, resize | |
-| `src/render/renderer.js` | provided — one render pass per frame with depth; vertex counter | E |
-| `src/render/painting.js` | provided — the painting as a textured quad; **a complete example draw** | |
-| `src/render/texture.js` | provided — image → `rgba8unorm-srgb` texture with mipmaps | |
-| `src/render/shaders/*.wgsl` | provided — `toOutput()` for correct sRGB | |
-| `src/ui/panel.js`, `stats.js`, `input.js` | provided — panel, frame time, pointer events | E |
-| `src/scene/geometry.js` | provided — cube and axes vertex data | |
-| `src/math/vec3.js` | **TODO** | A, C |
-| `src/math/mat4.js` | **TODO** — `format()` is provided | A, C |
-| `src/math/curves.js` | **TODO** | D |
-| `src/scene/node.js` | **TODO** `updateWorld()` | B |
-| `src/scene/camera.js` | uses your `mat4`; you add orbit controls in `main.js` | C |
-| `src/scene/scene.js` | **yours** — objects, scene graph, curves | A, B, D |
-| `src/scene/curveExport.js` | **TODO** `curveToJSON()`; `downloadJSON()` is provided | D |
-| `src/main.js` | wiring and render loop — you will extend it | C, E |
+| (top) | frame / cpu / draws / vertices | frame time and what we submit each frame |
+| Painting | painting | switch the painting (ours is Moda İskelesi) |
+| Camera | projection | perspective or orthographic |
+| | readout | eye, target, fovY, near and far of the main camera |
+| View | view | look through the **main** camera, or the fixed **inspection** camera that shows the main camera's frustum |
+| | reset | puts the camera and every part back to the start |
+| Part A · Transformations | translate x / y / z, rotate y, scale | move the rowboat |
+| | order | build the boat's matrix as T·R·S or S·R·T |
+| | two matrices | both matrices on screen, the one in use is yellow |
+| Part B · Scene graph | animate flag | the flag on the pier-house roof swings |
+| | flag angle | set the flag by hand (turn animate off first) |
+| | readout | the tree, and the world matrix of the flag |
+| Part D · Curves | curve | piecewise Bézier (C¹) or Catmull–Rom through the joints |
+| | de Casteljau | draw every level of the construction at t |
+| | control polygon | draw the lines between the control points |
+| | animate | the black cat climbs the trunk |
+| | cat | show / hide the cat (hide it to see de Casteljau better) |
+| | t | where on the curve we are |
+| | export JSON | download the curve as `curve.json` |
+| Debug | debug axes | draw the local axes of every object and every scene-graph node |
 
-Every function you still have to write throws `NotImplemented` ("TODO: implement …").
-Keep the folder split `math/ scene/ render/ ui/` (Part E grades code structure).
-You may add files.
+## What is where
 
-## 4. Conventions — the tests check these
+```
+src/
+  math/     vec3.js, mat4.js, curves.js       our maths (tested in tests/)
+  scene/    camera.js                          orbit, zoom, inspection camera, frustum, mouse picking
+            partA.js                           rowboat, post, bench, T·R·S vs S·R·T
+            partB.js, node.js                  the pier as a scene graph, swinging flag
+            partD.js, curveExport.js           trunk curve, de Casteljau, C¹, Catmull–Rom, cat, JSON
+            scene.js                           puts the parts together
+  render/   mesh.js, lines.js + shaders/      our box and line pipelines (painting.js etc. from the starter)
+  ui/       panel, stats, input                from the starter
+  main.js                                      wiring, mouse, render loop
+curve.json                                     the traced trunk (normalised painting coordinates)
+screenshots/                                   the screenshots used in the report
+```
 
-- Matrices are `Float32Array(16)`, **column-major**: element (row r, col c) is at `c*4 + r`;
-  translation sits at indices 12, 13, 14. This is exactly what you upload to a WGSL `mat4x4f`.
-- Column vectors: `p' = M · p`. `multiply(A, B)` is `A·B`, so `B` acts first.
-- Right-handed world; angles in **radians**; `rotateZ(π/2)` takes +x to +y.
-- View space: camera at the origin looking down **−z**, +y up.
-- Clip space is **WebGPU's**: after dividing by w, x, y ∈ [−1, 1] and **z ∈ [0, 1]**
-  (near → 0, far → 1). OpenGL's [−1, 1] depth formulas fail the tests.
-- The painting quad: centred at the origin in the plane z = 0, y ∈ [−1, 1],
-  x ∈ [−a, a] with a = image width / height. "In front of the painting" means z > 0.
-- Colour: shaders work in **linear** RGB and return `toOutput(colour)`. Textures
-  you load with `textureFromBitmap()` are sRGB and decode to linear automatically.
-
-## 5. Tests
-
-`npm test` runs `tests/*.test.js` with Node's built-in test runner (no extra
-packages). `npm run test:watch` re-runs them when you save. Until you implement
-a function its tests fail with `TODO: implement <name>`; the goal is all green.
-For the second curve family, implement `catmullRom` **or** `bspline` (+ `bsplineBasis`);
-the tests skip the one you leave out.
-
-The tests check the conventions, not your whole project: passing them is
-necessary, not sufficient. Do not edit the tests to make them pass.
-
-## 6. Drawing your own objects
-
-`render/painting.js` is a full, small example: vertex buffer → uniform buffer →
-bind group → pipeline → `draw()`. Copy its structure for a mesh pipeline
-(`scene/geometry.js` gives you a cube with normals). Two things that catch people out:
-
-- `queue.writeBuffer()` calls all run **before** the frame's commands. Objects
-  that share one uniform buffer all see the last value. Use one uniform buffer
-  per object (or one big buffer with dynamic offsets).
-- Every pipeline that draws to the canvas needs
-  `targets: [{ format: gpu.viewFormat }]`, `constants: fragmentConstants(gpu)` in its
-  fragment stage, and `depthStencil: { format: DEPTH_FORMAT, … }`. Build shaders with
-  `createShader()` so `toOutput()` is available.
-
-Call `renderer.countDraw(vertexCount)` after each draw so the vertex counter is right.
-
-## 7. Choosing a painting
-
-Pick one in the panel, with `?painting=<id>` in the URL, or set `DEFAULT_PAINTING`
-in `src/config.js`. Bundled: `kavunlu`, `kabatas`, `moda`, `selim-turbesi`,
-`ormanda-karaca`. To use another painting from the Sakıp Sabancı Museum collection,
-put the image in `public/paintings/` (long side about 1280 px) and add an entry
-to `PAINTINGS` in `src/config.js`.
-
-## 8. Curve export format (Part D)
-
-See the comment at the top of `src/scene/curveExport.js`. Control points are in
-normalised painting coordinates (u, v ∈ [0, 1], origin top-left, v down).
-
-## 9. Troubleshooting
-
-- **"This browser has no WebGPU"**: update the browser; serve from `localhost`
-  (opening `index.html` as a file does not work). Linux Chrome may need
-  `chrome://flags/#enable-unsafe-webgpu` and `#enable-vulkan`.
-- **Black or blank canvas, no error on the page**: open the browser console. WGSL
-  errors are printed with line numbers that match your `.wgsl` file.
-- **Everything is too dark or washed out**: you encoded sRGB twice, or not at all.
-  Return `toOutput(linearColour)`; do not apply gamma yourself.
-- **Objects disappear when the camera moves**: check near/far and that your
-  perspective maps depth to [0, 1], not [−1, 1].
+Conventions: column-major `mat4`, column vectors (`M · p`), WebGPU depth z ∈ [0, 1],
+near 0.5 and far 10. The painting is the quad z = 0, objects stand in front of it (z > 0).

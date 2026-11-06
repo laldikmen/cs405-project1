@@ -31,8 +31,6 @@ export function createScene({ gpu, renderer, painting, panel, paintingId }) {
   f.toggle('debug axes', state, 'debugAxes');
 
   return {
-    state,
-
     update(dt) {
       partA.update();
       partB.update(dt);

@@ -52,16 +52,16 @@ async function main() {
   const projection = cf.select('projection', ['perspective', 'orthographic'], camera.projection, (v) => (camera.projection = v));
   const camReadout = cf.text('');
 
-  const scene = createScene({ gpu, renderer, painting, panel, paintingId: () => current.id });
-
   const vf = panel.folder('View');
   vf.select('view', ['main', 'inspection'], view, (v) => (view = v));
-  vf.button('reset', () => {
+  vf.button('reset', () => {   // puts the camera and every part back to the start
     Object.assign(camera, createCamera());
     projection.set(camera.projection);   // keep the dropdown in sync with the camera
     scene.reset();
   });
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');
+
+  const scene = createScene({ gpu, renderer, painting, panel, paintingId: () => current.id });
 
   /* -------------- input --------------- */
   // Part D: where the mouse points on the painting, seen through the camera we look through
