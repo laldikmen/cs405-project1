@@ -9,7 +9,7 @@ import './ui/style.css';
 import { initWebGPU, showFatal } from './render/gpu.js';
 import { Renderer } from './render/renderer.js';
 import { Painting } from './render/painting.js';
-import { createCamera, viewProjection } from './scene/camera.js';
+import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines } from './scene/camera.js';
 import { createScene } from './scene/scene.js';
 import { createPanel } from './ui/panel.js';
 import { Stats } from './ui/stats.js';
@@ -45,23 +45,30 @@ async function main() {
     });
 
   const camera = createCamera();
+  const inspection = createInspectionCamera();
+  let view = 'main';   // which camera we look through
   const cf = panel.folder('Camera');
   const camStatus = cf.text('');
-  cf.select('projection', ['perspective', 'orthographic'], camera.projection, (v) => (camera.projection = v));
+  const projection = cf.select('projection', ['perspective', 'orthographic'], camera.projection, (v) => (camera.projection = v));
   const camReadout = cf.text('');
 
   const scene = createScene({ gpu, renderer, painting, panel });
 
   const vf = panel.folder('View');
-  vf.button('reset', () => { Object.assign(camera, createCamera()); scene.reset(); });
+  vf.select('view', ['main', 'inspection'], view, (v) => (view = v));
+  vf.button('reset', () => {
+    Object.assign(camera, createCamera());
+    projection.set(camera.projection);   // keep the dropdown in sync with the camera
+    scene.reset();
+  });
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');
 
   /* -------------- input --------------- */
   attachPointer(canvas, {
-    // TODO (Part C): orbit the camera on drag, zoom on wheel.
+    // Part C: dragging always moves the main camera, also while we watch it from the inspection view
     // TODO (Part D): pick / drag control points on the painting.
-    drag(e) {},
-    wheel(e) {},
+    drag(e) { orbit(camera, e.dx, e.dy); },
+    wheel(e) { zoom(camera, e.delta); },
   });
 
   /* ------------ render loop ----------- */
@@ -71,13 +78,15 @@ async function main() {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
 
-    scene.update(dt, now / 1000);
+    scene.update(dt);
 
     const aspect = canvas.width / canvas.height;
     const vp = viewProjection(camera, aspect, painting.aspect);
+    const inspecting = view === 'inspection';
+    const shown = inspecting ? viewProjection(inspection, aspect) : vp;   // the camera we look through
     camStatus.set(vp.fallback
       ? `PLACEHOLDER view (no camera yet)\n${vp.missing}`
-      : `camera: P · V (${camera.projection})`);
+      : `camera: P · V (${camera.projection})${inspecting ? '\nseen from the inspection camera' : ''}`);
     camStatus.el.classList.toggle('warn', vp.fallback);
     camReadout.set(
       `eye    ${camera.eye.map((x) => x.toFixed(2)).join(', ')}\n` +
@@ -85,10 +94,11 @@ async function main() {
       `fovY ${(camera.fovY * 180 / Math.PI).toFixed(1)}°  near ${camera.near}  far ${camera.far}`
     );
 
-    const paintingMVP = vp.fallback ? vp.matrix : mat4.multiply(vp.matrix, painting.model);
+    const paintingMVP = shown.fallback ? shown.matrix : mat4.multiply(shown.matrix, painting.model);
+    const frustum = inspecting ? frustumLines(camera, aspect) : null;   // only visible from outside
     renderer.render((pass) => {
       painting.draw(pass, paintingMVP, renderer);
-      scene.draw(pass, vp.matrix);
+      scene.draw(pass, shown.matrix, frustum);
     });
 
     stats.end(renderer.stats);

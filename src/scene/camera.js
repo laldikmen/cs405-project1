@@ -7,6 +7,9 @@
  * Until those exist it falls back to a fixed "fit the painting to the window"
  * matrix, so the starter shows your painting from the first `npm run dev`.
  * The panel tells you which of the two is active.
+ *
+ * Added for Part C: orbiting and zooming the main camera, a fixed inspection
+ * camera, and the main camera's frustum as lines to look at from it.
  */
 import * as mat4 from '../math/mat4.js';
 import { NotImplemented } from '../math/todo.js';
@@ -17,11 +20,78 @@ export function createCamera() {
     target: [0, 0, 0],
     up: [0, 1, 0],
     fovY: Math.PI / 4, // radians
-    near: 0.1,
-    far: 100,
+    near: 0.5,  // pushed out as far as we can (closest object is ~1.7 away), better depth precision
+    far: 10,    // everything fits, even when we orbit and zoom out
     projection: 'perspective', // or 'orthographic'
     orthoHeight: 2.2, // world units visible vertically in orthographic mode
+    // orbit around the target: the eye is worked out from these (see updateEye)
+    azimuth: 0,     // around the y axis, 0 = straight in front of the painting
+    elevation: 0,   // up and down
+    radius: 2.8,    // distance from the target
   };
+}
+
+/** The fixed camera we use to look at the main camera and its frustum. */
+export function createInspectionCamera() {
+  return {
+    eye: [5.2, 2.9, 5.2],   // front, right and above, far enough back to fit the whole frustum
+    target: [0, 0, -3],
+    up: [0, 1, 0],
+    fovY: Math.PI / 3,
+    near: 0.5,
+    far: 60,
+    projection: 'perspective',
+  };
+}
+
+// puts the eye on a sphere around the target, from azimuth, elevation and radius
+function updateEye(cam) {
+  const { azimuth: a, elevation: e, radius: r } = cam;
+  cam.eye = [
+    cam.target[0] + r * Math.cos(e) * Math.sin(a),
+    cam.target[1] + r * Math.sin(e),
+    cam.target[2] + r * Math.cos(e) * Math.cos(a),
+  ];
+}
+
+/** Mouse drag: turns the camera around the target. dx, dy in pixels. */
+export function orbit(cam, dx, dy) {
+  cam.azimuth -= dx * 0.01;
+  cam.elevation = Math.max(-1.4, Math.min(1.4, cam.elevation + dy * 0.01));   // stop before straight up/down
+  updateEye(cam);
+}
+
+/** Mouse wheel: moves the camera closer or further. */
+export function zoom(cam, delta) {
+  const r = Math.max(1.5, Math.min(8, cam.radius * Math.exp(delta * 0.001)));   // stay inside near and far
+  cam.orthoHeight *= r / cam.radius;   // orthographic has no perspective, so zoom by showing less
+  cam.radius = r;
+  updateEye(cam);
+}
+
+/**
+ * The camera's frustum as 12 lines: the near rectangle, the far rectangle and 4 edges.
+ * We make the 8 corners in view space and move them into the world with invertRigid(view).
+ */
+export function frustumLines(cam, aspect) {
+  const toWorld = mat4.invertRigid(mat4.lookAt(cam.eye, cam.target, cam.up));
+  const corners = (d) => {   // the 4 corners at distance d in front of the camera
+    const h = cam.projection === 'orthographic' ? cam.orthoHeight / 2 : d * Math.tan(cam.fovY / 2);
+    const w = h * aspect;
+    return [[-w, -h, -d], [w, -h, -d], [w, h, -d], [-w, h, -d]]
+      .map((p) => mat4.transformVec4(toWorld, [...p, 1]).slice(0, 3));
+  };
+  const n = corners(cam.near), f = corners(cam.far);
+  const NEAR = [1.0, 0.85, 0.1], FAR = [1.0, 0.35, 0.05];   // yellow near plane, orange for the rest
+  const out = [];
+  const line = (a, b, col) => out.push(...a, ...col, ...b, ...col);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    line(n[i], n[j], NEAR);
+    line(f[i], f[j], FAR);
+    line(n[i], f[i], FAR);
+  }
+  return new Float32Array(out);   // 24 vertices
 }
 
 /**

@@ -5,6 +5,8 @@
  *   Part A  scene/partA.js — the three objects and the T·R·S / S·R·T switch
  *   Part B  scene/partB.js — the pier as a scene graph, with a swinging flag
  *
+ *   Part C  scene/camera.js — the main camera's frustum, drawn here when given
+ *
  * Boxes are drawn with render/mesh.js and lines with render/lines.js.
  */
 import { MeshRenderer } from '../render/mesh.js';
@@ -33,12 +35,13 @@ export function createScene({ gpu, renderer, painting, panel }) {
       partB.update(dt);
     },
 
-    /** @param {GPURenderPassEncoder} pass  @param {Float32Array} viewProj  P · V */
-    draw(pass, viewProj) {
+    // viewProj is P · V; frustum is only given when we look from the inspection camera
+    draw(pass, viewProj, frustum) {
       mesh.begin();
       lines.begin();
       partA.draw(pass, viewProj, mesh, lines, state.debugAxes);
       partB.draw(pass, viewProj, mesh, lines, state.debugAxes);
+      if (frustum) lines.draw(pass, viewProj, frustum);   // already in world space, so no M
     },
 
     reset() {
