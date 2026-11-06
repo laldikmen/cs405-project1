@@ -11,6 +11,7 @@ import { Renderer } from './render/renderer.js';
 import { Painting } from './render/painting.js';
 import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines, pickPainting } from './scene/camera.js';
 import { createScene } from './scene/scene.js';
+import { createPainterCamera } from './scene/painterView.js';
 import { createPanel } from './ui/panel.js';
 import { Stats } from './ui/stats.js';
 import { attachPointer } from './ui/input.js';
@@ -46,6 +47,7 @@ async function main() {
 
   const camera = createCamera();
   const inspection = createInspectionCamera();
+  const painterCam = createPainterCamera();   // bonus: matched to the painting's own perspective
   let view = 'main';   // which camera we look through
   const cf = panel.folder('Camera');
   const camStatus = cf.text('');
@@ -53,7 +55,7 @@ async function main() {
   const camReadout = cf.text('');
 
   const vf = panel.folder('View');
-  vf.select('view', ['main', 'inspection'], view, (v) => (view = v));
+  vf.select('view', ['main', 'inspection', 'painter'], view, (v) => (view = v));
   vf.button('reset', () => {   // puts the camera and every part back to the start
     Object.assign(camera, createCamera());
     projection.set(camera.projection);   // keep the dropdown in sync with the camera
@@ -65,7 +67,8 @@ async function main() {
 
   /* -------------- input --------------- */
   // Part D: where the mouse points on the painting, seen through the camera we look through
-  const pick = (e) => pickPainting(view === 'inspection' ? inspection : camera, canvas.width / canvas.height, e.ndc);
+  const looking = () => (view === 'inspection' ? inspection : view === 'painter' ? painterCam : camera);   // the camera we look through
+  const pick = (e) => pickPainting(looking(), canvas.width / canvas.height, e.ndc);
   let editing = false;   // true while Shift-dragging a curve point
   attachPointer(canvas, {
     down(e) {
@@ -94,10 +97,10 @@ async function main() {
     const aspect = canvas.width / canvas.height;
     const vp = viewProjection(camera, aspect, painting.aspect);
     const inspecting = view === 'inspection';
-    const shown = inspecting ? viewProjection(inspection, aspect) : vp;   // the camera we look through
+    const shown = view === 'main' ? vp : viewProjection(looking(), aspect);
     camStatus.set(vp.fallback
       ? `PLACEHOLDER view (no camera yet)\n${vp.missing}`
-      : `camera: P · V (${camera.projection})${inspecting ? '\nseen from the inspection camera' : ''}`);
+      : `camera: P · V (${camera.projection})${view === 'main' ? '' : `\nseen from the ${view} camera`}`);
     camStatus.el.classList.toggle('warn', vp.fallback);
     camReadout.set(
       `eye    ${camera.eye.map((x) => x.toFixed(2)).join(', ')}\n` +

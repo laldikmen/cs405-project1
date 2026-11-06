@@ -38,7 +38,7 @@ Dragging always moves the main camera, also while you look from the inspection c
 | Painting | painting | switch the painting (ours is Moda İskelesi) |
 | Camera | projection | perspective or orthographic |
 | | readout | eye, target, fovY, near and far of the main camera |
-| View | view | look through the **main** camera, or the fixed **inspection** camera that shows the main camera's frustum |
+| View | view | look through the **main** camera, the fixed **inspection** camera that shows the main camera's frustum, or the **painter** camera (bonus) |
 | | reset | puts the camera and every part back to the start |
 | Part A · Transformations | translate x / y / z, rotate y, scale | move the rowboat |
 | | order | build the boat's matrix as T·R·S or S·R·T |
@@ -53,6 +53,8 @@ Dragging always moves the main camera, also while you look from the inspection c
 | | cat | show / hide the cat (hide it to see de Casteljau better) |
 | | t | where on the curve we are |
 | | export JSON | download the curve as `curve.json` |
+| Bonus · Painter's view | stand-ins | 3D wireframes of the pier, pier house and water (Parts A and B hide); with View → painter they sit right on the painting |
+| | readout | what we measured and worked out: horizon, eye height, distance, fov, and our two guesses |
 | Debug | debug axes | draw the local axes of every object and every scene-graph node |
 
 ## What is where
@@ -64,6 +66,7 @@ src/
             partA.js                           rowboat, post, bench, T·R·S vs S·R·T
             partB.js, node.js                  the pier as a scene graph, swinging flag
             partD.js, curveExport.js           trunk curve, de Casteljau, C¹, Catmull–Rom, cat, JSON
+            painterView.js                     bonus: camera matched to the painting, 3D stand-ins
             scene.js                           puts the parts together
   render/   mesh.js, lines.js + shaders/      our box and line pipelines (painting.js etc. from the starter)
   ui/       panel, stats, input                from the starter
