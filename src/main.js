@@ -55,12 +55,19 @@ async function main() {
   const camStatus = cf.text('');
   const projection = cf.select('projection', ['perspective', 'orthographic'], camera.projection, (v) => (camera.projection = v));
   const camReadout = cf.text('');
+  // try a tiny near (depth precision gets worse) or a near past the objects (they get cut off)
+  const nearS = cf.slider('near', camera, 'near', 0.01, 2, 0.01);
+  const farS = cf.slider('far', camera, 'far', 2, 100, 0.5);
 
   const vf = panel.folder('View');
   const viewSelect = vf.select('view', ['main', 'inspection', 'painter'], view, (v) => (view = v));
   vf.button('reset', () => {   // puts the camera and every part back to the start
     Object.assign(camera, createCamera());
-    projection.set(camera.projection);   // keep the dropdown in sync with the camera
+    view = 'main';
+    projection.set(camera.projection);   // keep the panel in sync with the camera
+    viewSelect.set(view);
+    nearS.update();
+    farS.update();
     scene.reset();
   });
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');

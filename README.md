@@ -39,17 +39,21 @@ Dragging always moves the main camera, also while you look from the inspection c
 | Painting | painting | switch the painting (ours is Moda İskelesi) |
 | Camera | projection | perspective or orthographic |
 | | readout | eye, target, fovY, near and far of the main camera |
-| View | view | look through the **main** camera, the fixed **inspection** camera that shows the main camera's frustum, or the **painter** camera (bonus) |
-| | reset | puts the camera and every part back to the start |
+| | near, far | change them: a tiny near hurts depth precision, a big near cuts the objects off |
+| View | view | look through the **main** camera, the fixed **inspection** camera that shows the main camera's frustum and its own u, v, w axes, or the **painter** camera (bonus) |
+| | reset | puts the camera, the view and every part back to the start |
 | Bonus · Quaternion camera | fly: front / side / above / painter | the main camera slerps smoothly to that viewpoint (1.5 s); dragging stops it |
 | | readout | the camera's quaternion, and the same rotation as an angle about an axis |
 | Part A · Transformations | translate x / y / z, rotate y, scale | move the rowboat |
 | | order | build the boat's matrix as T·R·S or S·R·T |
+| | rotate about | turn the boat about its centre, or about its bow: R becomes T(c)·R·T(−c) |
 | | two matrices | both matrices on screen, the one in use is yellow |
 | Part B · Scene graph | animate flag | the flag on the pier-house roof swings |
 | | flag angle | set the flag by hand (turn animate off first) |
 | | fisherman casts | the fisherman at the end of the pier casts his rod: arm → rod → line → fish all follow |
+| | fisherman's arm | turn his arm by hand (turn casting off first): the rod, line and fish follow |
 | | kite flies | a child on the cliff flies a kite: a wave runs up the 6-piece string, the kite bobs, its tail flutters |
+| | child's arm | turn the child's arm by hand (turn the kite off first): the whole string and the kite follow |
 | | readout | the tree, and the world matrix of the flag |
 | Part D · Curves | curve | piecewise Bézier (C¹) or Catmull–Rom through the joints |
 | | de Casteljau | draw every level of the construction at t |
@@ -78,7 +82,7 @@ src/
             painterView.js                     bonus: camera matched to the painting, 3D stand-ins
             curveFit.js                        bonus: least-squares Bézier fit to a hand-drawn stroke
             scene.js                           puts the parts together
-  render/   mesh.js, lines.js + shaders/      our box and line pipelines (painting.js etc. from the starter)
+  render/   mesh.js, lines.js + shaders/      our box, line and ribbon pipelines (painting.js etc. from the starter)
   ui/       panel, stats, input                from the starter
   main.js                                      wiring, mouse, render loop
 curve.json                                     the traced trunk (normalised painting coordinates)

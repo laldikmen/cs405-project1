@@ -99,7 +99,7 @@ export function bspline(p0, p1, p2, p3, t) { return todo('curves.bspline'); }
 /* ---------------------------------------------- bonus · least-squares fit */
 
 /** A t for each traced point: how far along the stroke it is, from 0 to 1 (chord length). */
-export function chordLengths(points) {
+function chordLengths(points) {
   const d = [0];
   for (let i = 1; i < points.length; i++) d.push(d[i - 1] + Math.hypot(...points[i].map((x, k) => x - points[i - 1][k])));
   return d.map((x) => x / (d[d.length - 1] || 1));

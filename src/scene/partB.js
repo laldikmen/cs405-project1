@@ -65,7 +65,7 @@ function node(name, local, shapes = []) {
 }
 
 const AXES = axes(0.05);
-const DEFAULT = { animate: true, angle: 0, casting: true, flying: true };
+const DEFAULT = { animate: true, angle: 0, casting: true, fishArm: -0.7, flying: true, childArm: -0.7 };
 
 export function createPartB(panel) {
   const st = { ...DEFAULT };
@@ -152,7 +152,9 @@ export function createPartB(panel) {
   const animate = f.toggle('animate flag', st, 'animate');
   const angle = f.slider('flag angle', st, 'angle', -1, 1, 0.01);
   const casting = f.toggle('fisherman casts', st, 'casting');
+  const fishArmS = f.slider("fisherman's arm", st, 'fishArm', -1.5, 0.05, 0.01);   // turn them by hand with the animation off
   const flying = f.toggle('kite flies', st, 'flying');
+  const childArmS = f.slider("child's arm", st, 'childArm', -1.1, -0.3, 0.01);
   const out = f.text();
 
   return {
@@ -167,8 +169,12 @@ export function createPartB(panel) {
 
       // the cast: the arm swings from behind his head to out in front (0 = straight up, −π/2 = out to sea),
       // the rod follows a moment later (the whip), and the line undoes both turns so it hangs down, then swings
-      if (st.casting) cast += dt;
-      const a1 = -0.7 + 0.75 * Math.sin(2 * cast);   // back only to upright, so the rod clears the roof
+      if (st.casting) {
+        cast += dt;
+        st.fishArm = -0.7 + 0.75 * Math.sin(2 * cast);   // back only to upright, so the rod clears the roof
+        fishArmS.update();
+      }
+      const a1 = st.fishArm;
       const a2 = 0.5 * Math.sin(2 * cast - 0.8);
       const a3 = -(a1 + a2) + 0.3 * Math.sin(3 * cast);
       arm.local = mat4.mulAll(mat4.translate(0, 0.04, 0), mat4.rotateZ(a1));     // at the shoulder
@@ -177,8 +183,12 @@ export function createPartB(panel) {
 
       // the kite: the arm tugs, every piece of string bends a little (0.06, so the string curves up
       // towards the kite) plus a wave that reaches each piece a bit later, and the tail flutters
-      if (st.flying) fly += dt;
-      const tug = -0.7 + 0.12 * Math.sin(1.6 * fly);
+      if (st.flying) {
+        fly += dt;
+        st.childArm = -0.7 + 0.12 * Math.sin(1.6 * fly);
+        childArmS.update();
+      }
+      const tug = st.childArm;
       const wave = (k) => 0.035 * Math.sin(1.6 * fly - 0.7 * k);
       kidArm.local = mat4.mulAll(mat4.translate(0.02, 0.11, 0), mat4.rotateZ(tug));       // at the right shoulder
       strings.forEach((n, i) => {
@@ -234,12 +244,9 @@ kite in world: (${r[0].toFixed(3)}, ${r[1].toFixed(3)}, ${r[2].toFixed(3)})`);
     reset() {
       Object.assign(st, DEFAULT);
       time = 0;
-      animate.update();
-      angle.update();
       cast = 0;
-      casting.update();
       fly = 0;
-      flying.update();
+      [animate, angle, casting, fishArmS, flying, childArmS].forEach((c) => c.update());
     },
   };
 }

@@ -2,7 +2,8 @@
  * Part A — transformations.
  *
  * Three objects in front of the painting (z > 0):
- *   • a rowboat with a rower, moved with the sliders, with a T·R·S / S·R·T switch
+ *   • a rowboat with a rower, moved with the sliders, with a T·R·S / S·R·T switch,
+ *     turning about its centre or about its bow
  *   • a mooring post at the water's edge
  *   • a bench on the sandy cliff, under the trees
  *
@@ -54,7 +55,8 @@ const AXES = axes(0.15);
 // (painted one is at (0.97, −0.42); at z = 0.5 things look 1.22× as far from the centre, so × 0.82).
 // Scale 0.5 is about twice the painted boat (0.2 matches it). In S·R·T it jumps to
 // about (0.23, −0.17, 0.41), next to the pier house and still in front of the painting.
-const DEFAULT = { tx: 0.80, ty: -0.34, tz: 0.5, angle: -0.5, s: 0.5, order: 'T·R·S' };
+const DEFAULT = { tx: 0.80, ty: -0.34, tz: 0.5, angle: -0.5, s: 0.5, order: 'T·R·S', pivot: 'centre' };
+const BOW = [0.155, 0, 0];   // the tip of the bow, in the boat's own units
 
 export function createPartA(panel) {
   const st = { ...DEFAULT };
@@ -68,6 +70,8 @@ export function createPartA(panel) {
     f.slider('scale', st, 's', 0.2, 2.5, 0.01),
   ];
   const order = f.select('order', ['T·R·S', 'S·R·T'], st.order, (v) => (st.order = v));
+  const pivot = f.select('rotate about', ['centre', 'bow'], st.pivot, (v) => (st.pivot = v));
+  f.note('about the bow: R becomes T(c) · R · T(−c), c = the bow after scaling');
   f.note('M = T · R · S   — scale, then rotate, then translate');
   const trsOut = f.text();
   f.note('M = S · R · T   — translate first, so R and S act on the offset too');
@@ -78,7 +82,11 @@ export function createPartA(panel) {
   return {
     update() {
       const T = mat4.translate(st.tx, st.ty, st.tz);
-      const R = mat4.rotateY(st.angle);
+      // turning about a point c that is not the origin: move c to the origin, turn, move it back
+      const c = BOW.map((v) => v * st.s);
+      const R = st.pivot === 'bow'
+        ? mat4.mulAll(mat4.translate(...c), mat4.rotateY(st.angle), mat4.translate(-c[0], -c[1], -c[2]))
+        : mat4.rotateY(st.angle);
       const S = mat4.scale(st.s, st.s, st.s);
       const TRS = mat4.mulAll(T, R, S);
       const SRT = mat4.mulAll(S, R, T);
@@ -100,6 +108,7 @@ export function createPartA(panel) {
       Object.assign(st, DEFAULT);
       sliders.forEach((s) => s.update());
       order.set(st.order);
+      pivot.set(st.pivot);
     },
   };
 }

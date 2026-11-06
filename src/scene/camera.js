@@ -100,15 +100,16 @@ export function updateFlight(cam, dt) {
 /** Mouse wheel: moves the camera closer or further. */
 export function zoom(cam, delta) {
   cam.fly = null;
-  const r = Math.max(1.5, Math.min(8, cam.radius * Math.exp(delta * 0.001)));   // stay inside near and far
+  const r = Math.max(1.5, Math.min(8, cam.radius * Math.exp(delta * 0.001)));   // not too close, not too far (near 0.5, far 10)
   cam.orthoHeight *= r / cam.radius;   // orthographic has no perspective, so zoom by showing less
   cam.radius = r;
   updateEye(cam);
 }
 
 /**
- * The camera's frustum as 12 lines: the near rectangle, the far rectangle and 4 edges.
- * We make the 8 corners in view space and move them into the world with invertRigid(view).
+ * The camera's frustum as 12 lines: the near rectangle, the far rectangle and 4 edges,
+ * plus the camera's own axes at the eye (u red, v green, w blue: the rows of the view matrix).
+ * We make everything in view space and move it into the world with invertRigid(view).
  */
 export function frustumLines(cam, aspect) {
   const toWorld = mat4.invertRigid(mat4.lookAt(cam.eye, cam.target, cam.up));
@@ -128,7 +129,12 @@ export function frustumLines(cam, aspect) {
     line(f[i], f[j], FAR);
     line(n[i], f[i], FAR);
   }
-  return new Float32Array(out);   // 24 vertices
+  const at = (p) => mat4.transformVec4(toWorld, [...p, 1]).slice(0, 3);
+  const eye = at([0, 0, 0]);
+  line(eye, at([0.4, 0, 0]), [1, 0.2, 0.2]);   // u, right
+  line(eye, at([0, 0.4, 0]), [0.2, 1, 0.2]);   // v, up
+  line(eye, at([0, 0, 0.4]), [0.3, 0.5, 1]);   // w, back (the camera looks down −w)
+  return new Float32Array(out);   // 30 vertices
 }
 
 /**

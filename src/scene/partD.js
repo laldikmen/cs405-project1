@@ -11,6 +11,7 @@
 import * as mat4 from '../math/mat4.js';
 import * as curves from '../math/curves.js';
 import { curveToJSON, downloadJSON } from './curveExport.js';
+import { ribbon } from '../render/lines.js';
 
 // the trunk's left edge, from where it meets the sand up into the leaves, measured on
 // the painting (u to the right, v down)
@@ -32,7 +33,9 @@ const COL = {
   eye:     [0.95, 0.80, 0.20],
 };
 
-const Z = 0.002;   // lines sit a hair in front of the painting
+// ribbons sit a hair in front of the painting, each layer a bit further, so they never hide each other
+const Z = { polygon: 0.002, levels: 0.003, curve: 0.004 };
+const W = { curve: 0.008, thin: 0.004 };   // ribbon widths: the curve, and the construction lines
 const part = (t, s) => mat4.multiply(mat4.translate(...t), mat4.scale(...s));
 // the cat looks along +x (so we can turn it with the tangent), back up, paws down at −y
 const CAT = [
@@ -50,13 +53,6 @@ const CAT = [
 ];
 
 const DEFAULT = { mode: 'bezier', t: 0.45, casteljau: true, polygon: true, animate: false, cat: true };
-
-// turns a list of points into line pairs: p0-p1, p1-p2, p2-p3…
-function strip(points, col) {
-  const out = [];
-  for (let k = 0; k + 1 < points.length; k++) out.push(...points[k], Z, ...col, ...points[k + 1], Z, ...col);
-  return new Float32Array(out);
-}
 
 export function createPartD(panel, painting, paintingId) {
   const st = { ...DEFAULT };
@@ -127,15 +123,15 @@ C(t)     (${((c[0] + a()) / (2 * a())).toFixed(3)}, ${((1 - c[1]) / 2).toFixed(3
       // the curve itself, 200 little lines
       const samples = [];
       for (let k = 0; k <= 200; k++) samples.push(curveAt(k / 200));
-      lines.draw(pass, viewProj, strip(samples, COL.curve));
+      lines.draw(pass, viewProj, ribbon(samples, W.curve, COL.curve, Z.curve), 'triangle-list');
 
       if (st.mode === 'bezier') {
-        if (st.polygon) lines.draw(pass, viewProj, strip(pts, COL.polygon));
+        if (st.polygon) lines.draw(pass, viewProj, ribbon(pts, W.thin, COL.polygon, Z.polygon), 'triangle-list');
         if (st.casteljau) {   // every level of de Casteljau for the segment that t is on
           const { seg, t } = locate(st.t);
           const levels = curves.deCasteljau(seg, t);
           for (let d = 1; d < levels.length; d++) {
-            if (levels[d].length > 1) lines.draw(pass, viewProj, strip(levels[d], COL.levels[d - 1]));
+            if (levels[d].length > 1) lines.draw(pass, viewProj, ribbon(levels[d], W.thin, COL.levels[d - 1], Z.levels), 'triangle-list');
             for (const p of levels[d]) mesh.draw(pass, viewProj, part([...p, 0.007], [0.012, 0.012, 0.012]), COL.levels[d - 1]);
           }
         }

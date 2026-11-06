@@ -7,17 +7,12 @@
  */
 import * as mat4 from '../math/mat4.js';
 import * as curves from '../math/curves.js';
+import { ribbon } from '../render/lines.js';
 
-const COL = { stroke: [1, 1, 1], curve: [1.0, 0.3, 0.8], polygon: [0.75, 0.75, 0.75], end: [1.0, 0.3, 0.8], handle: [1, 1, 1] };
-const Z = 0.002;   // lines sit a hair in front of the painting
+const COL = { stroke: [1, 1, 1], curve: [1.0, 0.3, 0.8], polygon: [0.75, 0.75, 0.75], handle: [1, 1, 1] };
+const Z = { polygon: 0.002, stroke: 0.003, curve: 0.004 };   // like Part D: each layer a bit in front of the last
+const W = { curve: 0.008, thin: 0.004 };
 const part = (t, s) => mat4.multiply(mat4.translate(...t), mat4.scale(...s));
-
-// turns a list of points into line pairs: p0-p1, p1-p2, p2-p3…
-function strip(points, col) {
-  const out = [];
-  for (let k = 0; k + 1 < points.length; k++) out.push(...points[k], Z, ...col, ...points[k + 1], Z, ...col);
-  return new Float32Array(out);
-}
 
 export function createCurveFit(panel, painting) {
   const st = { on: false };
@@ -55,15 +50,15 @@ P2 ${uv(ctrl[2])}  P3 ${uv(ctrl[3])}`);
     st,
     draw(pass, viewProj, mesh, lines) {
       if (!st.on) return;
-      if (stroke.length > 1) lines.draw(pass, viewProj, strip(stroke, COL.stroke));
+      if (stroke.length > 1) lines.draw(pass, viewProj, ribbon(stroke, W.thin, COL.stroke, Z.stroke), 'triangle-list');
       if (!ctrl) return;
       const samples = [];
       for (let k = 0; k <= 100; k++) samples.push(curves.cubicBezier(...ctrl, k / 100));
-      lines.draw(pass, viewProj, strip(samples, COL.curve));
-      lines.draw(pass, viewProj, strip(ctrl, COL.polygon));
+      lines.draw(pass, viewProj, ribbon(samples, W.curve, COL.curve, Z.curve), 'triangle-list');
+      lines.draw(pass, viewProj, ribbon(ctrl, W.thin, COL.polygon, Z.polygon), 'triangle-list');
       ctrl.forEach((p, i) => {
         const size = i % 3 === 0 ? 0.03 : 0.022;
-        mesh.draw(pass, viewProj, part([...p, size / 2 + 0.001], [size, size, size]), i % 3 === 0 ? COL.end : COL.handle);
+        mesh.draw(pass, viewProj, part([...p, size / 2 + 0.001], [size, size, size]), i % 3 === 0 ? COL.curve : COL.handle);
       });
     },
 
