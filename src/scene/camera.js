@@ -11,9 +11,13 @@
  * Added for Part C: orbiting and zooming the main camera, a fixed inspection
  * camera, and the main camera's frustum as lines to look at from it.
  * Added for Part D: pickPainting(), to find where the mouse points on the painting.
+ * Bonus 3: the orbit keeps the camera's orientation as a quaternion, and flyTo() slerps
+ * smoothly to a saved viewpoint.
  */
 import * as mat4 from '../math/mat4.js';
+import * as Q from '../math/quat.js';
 import { NotImplemented } from '../math/todo.js';
+import { createPainterCamera } from './painterView.js';
 
 export function createCamera() {
   return {
@@ -26,9 +30,9 @@ export function createCamera() {
     projection: 'perspective', // or 'orthographic'
     orthoHeight: 2.2, // world units visible vertically in orthographic mode
     // orbit around the target: the eye is worked out from these (see updateEye)
-    azimuth: 0,     // around the y axis, 0 = straight in front of the painting
-    elevation: 0,   // up and down
-    radius: 2.8,    // distance from the target
+    rot: Q.identity(),   // the camera's orientation, as a quaternion (identity = in front, looking down −z)
+    radius: 2.8,         // distance from the target
+    fly: null,           // a slerp to a viewpoint, while it runs
   };
 }
 
@@ -45,25 +49,57 @@ export function createInspectionCamera() {
   };
 }
 
-// puts the eye on a sphere around the target, from azimuth, elevation and radius
+// puts the eye at radius from the target, turned by the quaternion; up turns with it,
+// so it can never end up parallel to the view direction (no clamp needed)
 function updateEye(cam) {
-  const { azimuth: a, elevation: e, radius: r } = cam;
-  cam.eye = [
-    cam.target[0] + r * Math.cos(e) * Math.sin(a),
-    cam.target[1] + r * Math.sin(e),
-    cam.target[2] + r * Math.cos(e) * Math.cos(a),
-  ];
+  const back = Q.rotateVector(cam.rot, [0, 0, cam.radius]);
+  cam.eye = [cam.target[0] + back[0], cam.target[1] + back[1], cam.target[2] + back[2]];
+  cam.up = Q.rotateVector(cam.rot, [0, 1, 0]);
 }
 
 /** Mouse drag: turns the camera around the target. dx, dy in pixels. */
 export function orbit(cam, dx, dy) {
-  cam.azimuth -= dx * 0.01;
-  cam.elevation = Math.max(-1.4, Math.min(1.4, cam.elevation + dy * 0.01));   // stop before straight up/down
+  cam.fly = null;   // dragging stops a flight
+  const yaw = Q.fromAxisAngle([0, 1, 0], -dx * 0.01);     // left/right: about the world's y, so it goes first
+  const pitch = Q.fromAxisAngle([1, 0, 0], -dy * 0.01);   // up/down: about the camera's own x, so it goes last
+  cam.rot = Q.normalize(Q.mulAll(yaw, cam.rot, pitch));
   updateEye(cam);
+}
+
+// saved viewpoints: an orientation, a target, a distance and a fov
+const painter = createPainterCamera();
+const VIEWPOINTS = {
+  front:   { rot: Q.identity(), target: [0, 0, 0], radius: 2.8, fovY: Math.PI / 4 },
+  side:    { rot: Q.mulAll(Q.fromAxisAngle([0, 1, 0], -1.1), Q.fromAxisAngle([1, 0, 0], -0.25)), target: [0, 0, 0], radius: 3.2, fovY: Math.PI / 4 },
+  above:   { rot: Q.fromAxisAngle([1, 0, 0], -1.0), target: [0, -0.3, 0], radius: 3.2, fovY: Math.PI / 4 },
+  painter: { rot: Q.identity(), target: painter.target, radius: painter.eye[2], fovY: painter.fovY },
+};
+export const VIEWPOINT_NAMES = Object.keys(VIEWPOINTS);
+
+/** Starts a smooth flight from where the camera is now to a saved viewpoint. */
+export function flyTo(cam, name) {
+  cam.fly = { from: { rot: cam.rot, target: cam.target, radius: cam.radius, fovY: cam.fovY }, to: VIEWPOINTS[name], t: 0 };
+}
+
+/** Call every frame: moves the flight on (it takes 1.5 s). */
+export function updateFlight(cam, dt) {
+  if (!cam.fly) return;
+  const { from, to } = cam.fly;
+  cam.fly.t = Math.min(1, cam.fly.t + dt / 1.5);
+  const s = cam.fly.t * cam.fly.t * (3 - 2 * cam.fly.t);   // ease in and out (smoothstep)
+  const mix = (a, b) => a + (b - a) * s;
+  cam.rot = Q.slerp(from.rot, to.rot, s);                  // the shortest turn between the two orientations
+  cam.target = from.target.map((v, i) => mix(v, to.target[i]));
+  cam.orthoHeight *= mix(from.radius, to.radius) / cam.radius;   // keep orthographic zoom in step
+  cam.radius = mix(from.radius, to.radius);
+  cam.fovY = mix(from.fovY, to.fovY);
+  updateEye(cam);
+  if (cam.fly.t === 1) cam.fly = null;
 }
 
 /** Mouse wheel: moves the camera closer or further. */
 export function zoom(cam, delta) {
+  cam.fly = null;
   const r = Math.max(1.5, Math.min(8, cam.radius * Math.exp(delta * 0.001)));   // stay inside near and far
   cam.orthoHeight *= r / cam.radius;   // orthographic has no perspective, so zoom by showing less
   cam.radius = r;

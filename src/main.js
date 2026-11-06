@@ -9,7 +9,9 @@ import './ui/style.css';
 import { initWebGPU, showFatal } from './render/gpu.js';
 import { Renderer } from './render/renderer.js';
 import { Painting } from './render/painting.js';
-import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines, pickPainting } from './scene/camera.js';
+import { createCamera, createInspectionCamera, viewProjection, orbit, zoom, frustumLines, pickPainting,
+  flyTo, updateFlight, VIEWPOINT_NAMES } from './scene/camera.js';
+import * as Q from './math/quat.js';
 import { createScene } from './scene/scene.js';
 import { createPainterCamera } from './scene/painterView.js';
 import { createPanel } from './ui/panel.js';
@@ -55,13 +57,18 @@ async function main() {
   const camReadout = cf.text('');
 
   const vf = panel.folder('View');
-  vf.select('view', ['main', 'inspection', 'painter'], view, (v) => (view = v));
+  const viewSelect = vf.select('view', ['main', 'inspection', 'painter'], view, (v) => (view = v));
   vf.button('reset', () => {   // puts the camera and every part back to the start
     Object.assign(camera, createCamera());
     projection.set(camera.projection);   // keep the dropdown in sync with the camera
     scene.reset();
   });
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');
+
+  // bonus 3: fly the main camera to a saved viewpoint (a slerp between two quaternions)
+  const qf = panel.folder('Bonus · Quaternion camera');
+  for (const name of VIEWPOINT_NAMES) qf.button(`fly: ${name}`, () => { view = 'main'; viewSelect.set('main'); flyTo(camera, name); });
+  const qOut = qf.text('');
 
   const scene = createScene({ gpu, renderer, painting, panel, paintingId: () => current.id });
 
@@ -93,6 +100,7 @@ async function main() {
     last = now;
 
     scene.update(dt);
+    updateFlight(camera, dt);
 
     const aspect = canvas.width / canvas.height;
     const vp = viewProjection(camera, aspect, painting.aspect);
@@ -106,6 +114,12 @@ async function main() {
       `eye    ${camera.eye.map((x) => x.toFixed(2)).join(', ')}\n` +
       `target ${camera.target.map((x) => x.toFixed(2)).join(', ')}\n` +
       `fovY ${(camera.fovY * 180 / Math.PI).toFixed(1)}°  near ${camera.near}  far ${camera.far}`
+    );
+    const { axis, angle } = Q.axisAngleOf(camera.rot);
+    qOut.set(
+      `q    (${camera.rot.map((x) => x.toFixed(3)).join(', ')})\n` +
+      `     ${(angle * 180 / Math.PI).toFixed(1)}° about (${axis.map((x) => x.toFixed(2)).join(', ')})` +
+      (camera.fly ? `\nflying… ${(camera.fly.t * 100).toFixed(0)}%` : '')
     );
 
     const paintingMVP = shown.fallback ? shown.matrix : mat4.multiply(shown.matrix, painting.model);

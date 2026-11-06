@@ -95,3 +95,58 @@ export function bsplineBasis(t) { return todo('curves.bsplineBasis'); }
 
 /** Point on the uniform cubic B-spline segment controlled by p0..p3. */
 export function bspline(p0, p1, p2, p3, t) { return todo('curves.bspline'); }
+
+/* ---------------------------------------------- bonus · least-squares fit */
+
+/** A t for each traced point: how far along the stroke it is, from 0 to 1 (chord length). */
+export function chordLengths(points) {
+  const d = [0];
+  for (let i = 1; i < points.length; i++) d.push(d[i - 1] + Math.hypot(...points[i].map((x, k) => x - points[i - 1][k])));
+  return d.map((x) => x / (d[d.length - 1] || 1));
+}
+
+/**
+ * The t on the Bézier [p0, p1, p2, p3] closest to point d. We try 100 values of t, then
+ * look again more finely around the best one, three times.
+ */
+export function closestT(ctrl, d) {
+  const dist = (t) => Math.hypot(...cubicBezier(...ctrl, t).map((x, i) => x - d[i]));
+  let best = 0, step = 0.01;
+  for (let k = 0; k <= 100; k++) if (dist(k * step) < dist(best)) best = k * step;
+  for (let round = 0; round < 3; round++) {
+    const from = best - step;
+    step /= 10;
+    for (let k = 0; k <= 20; k++) {
+      const t = Math.min(1, Math.max(0, from + k * step));
+      if (dist(t) < dist(best)) best = t;
+    }
+  }
+  return best;
+}
+
+// P0, P3 fixed at the ends; P1, P2 minimise Σ |B(tᵢ) − dᵢ|². Setting the derivatives to 0
+// gives a 2×2 system (the same one for x and for y), solved with Cramer's rule.
+function solveP1P2(points, ts) {
+  const p0 = points[0], p3 = points[points.length - 1];
+  let a11 = 0, a12 = 0, a22 = 0;
+  const r1 = p0.map(() => 0), r2 = p0.map(() => 0);
+  points.forEach((d, i) => {
+    const [b0, b1, b2, b3] = bernstein3(ts[i]);
+    a11 += b1 * b1; a12 += b1 * b2; a22 += b2 * b2;
+    d.forEach((x, k) => { const r = x - b0 * p0[k] - b3 * p3[k]; r1[k] += b1 * r; r2[k] += b2 * r; });
+  });
+  const det = a11 * a22 - a12 * a12;
+  if (Math.abs(det) < 1e-12) return [p0, lerp(p0, p3, 1 / 3), lerp(p0, p3, 2 / 3), p3];   // too few points: a straight line
+  return [p0, r1.map((x, k) => (a22 * x - a12 * r2[k]) / det), r2.map((x, k) => (a11 * x - a12 * r1[k]) / det), p3];
+}
+
+/**
+ * Least-squares fit of ONE cubic Bézier to points traced by hand. Returns [P0, P1, P2, P3].
+ * First fit with chord-length t's, then `passes` times: give each point the t of its closest
+ * spot on the curve and fit again. On a tight bend this takes the error from ~15 px to ~0.
+ */
+export function fitCubicBezier(points, passes = 20) {
+  let ctrl = solveP1P2(points, chordLengths(points));
+  for (let k = 0; k < passes; k++) ctrl = solveP1P2(points, points.map((d) => closestT(ctrl, d)));
+  return ctrl;
+}

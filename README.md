@@ -23,10 +23,11 @@ All tests pass. The B-spline test is skipped on purpose: for the second curve ty
 
 | | |
 |---|---|
-| drag | orbit the main camera around the painting |
+| drag | orbit the main camera around the painting (quaternion based, so it can go over the top) |
 | mouse wheel | zoom in / out |
 | **Shift** + drag a curve point | move it (Part D) |
 | **Shift** + click on the painting | add a Bézier segment that ends there (Part D) |
+| **Shift** + drag, with *freehand* on | draw a stroke; letting go fits one cubic Bézier to it (bonus) |
 
 Dragging always moves the main camera, also while you look from the inspection camera.
 
@@ -40,6 +41,8 @@ Dragging always moves the main camera, also while you look from the inspection c
 | | readout | eye, target, fovY, near and far of the main camera |
 | View | view | look through the **main** camera, the fixed **inspection** camera that shows the main camera's frustum, or the **painter** camera (bonus) |
 | | reset | puts the camera and every part back to the start |
+| Bonus · Quaternion camera | fly: front / side / above / painter | the main camera slerps smoothly to that viewpoint (1.5 s); dragging stops it |
+| | readout | the camera's quaternion, and the same rotation as an angle about an axis |
 | Part A · Transformations | translate x / y / z, rotate y, scale | move the rowboat |
 | | order | build the boat's matrix as T·R·S or S·R·T |
 | | two matrices | both matrices on screen, the one in use is yellow |
@@ -55,18 +58,23 @@ Dragging always moves the main camera, also while you look from the inspection c
 | | export JSON | download the curve as `curve.json` |
 | Bonus · Painter's view | stand-ins | 3D wireframes of the pier, pier house and water (Parts A and B hide); with View → painter they sit right on the painting |
 | | readout | what we measured and worked out: horizon, eye height, distance, fov, and our two guesses |
+| Bonus · Curve fit | freehand | draw by hand on the painting instead of editing the Part D curve (Part D hides) |
+| | clear | remove the stroke and the fit |
+| | readout | how many points, the RMS and max error in painting pixels, and the fitted control points |
 | Debug | debug axes | draw the local axes of every object and every scene-graph node |
 
 ## What is where
 
 ```
 src/
-  math/     vec3.js, mat4.js, curves.js       our maths (tested in tests/)
-  scene/    camera.js                          orbit, zoom, inspection camera, frustum, mouse picking
+  math/     vec3.js, mat4.js, curves.js       our maths (tested in tests/), curves.js also has the fit
+            quat.js                            quaternions, filled in from the Lab 3 starter (bonus 3)
+  scene/    camera.js                          orbit, zoom, inspection camera, frustum, mouse picking, flyTo
             partA.js                           rowboat, post, bench, T·R·S vs S·R·T
             partB.js, node.js                  the pier as a scene graph, swinging flag
             partD.js, curveExport.js           trunk curve, de Casteljau, C¹, Catmull–Rom, cat, JSON
             painterView.js                     bonus: camera matched to the painting, 3D stand-ins
+            curveFit.js                        bonus: least-squares Bézier fit to a hand-drawn stroke
             scene.js                           puts the parts together
   render/   mesh.js, lines.js + shaders/      our box and line pipelines (painting.js etc. from the starter)
   ui/       panel, stats, input                from the starter
